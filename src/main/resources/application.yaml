@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: ticketassignment
+
+servicenow:
+  url: https://dev308416.service-now.com
+  username: admin
+  password: fGgV2$FqI6f*
+
+  assignment-group-id: 6159bece93ca4310ee86f0aefaba10e5
+
