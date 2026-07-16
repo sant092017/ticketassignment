@@ -40,17 +40,15 @@ public class ServiceNowClient {
     private String password;
 
     private HttpHeaders headers() {
-
         HttpHeaders headers = new HttpHeaders();
-
         headers.setBasicAuth(username, password);
         headers.setContentType(MediaType.APPLICATION_JSON);
 
         return headers;
     }
 
-    public ServiceNowResponse fetchUnassignedGroupTickets(
-            String groupId) {
+    /* Below method is used for fetching the unassigned tickets for a given assignment group. */
+    public ServiceNowResponse fetchUnassignedGroupTickets(String groupId) {
         String url = instanceUrl
                 + "/api/now/table/incident"
                 + "?sysparm_query=assignment_group="
@@ -59,8 +57,9 @@ public class ServiceNowClient {
                 + "&sysparm_display_value=false"
                 + "&sysparm_exclude_reference_link=true";
 
-        HttpEntity<String> request =
-                new HttpEntity<>(headers());
+        log.info("ServiceNowResponse | fetchUnassignedGroupTickets :: The url generated is {}", url);
+
+        HttpEntity<String> request = new HttpEntity<>(headers());
 
         ResponseEntity<ServiceNowResponse> response =
                 restTemplate.exchange(
@@ -68,16 +67,17 @@ public class ServiceNowClient {
                         HttpMethod.GET,
                         request,
                         ServiceNowResponse.class);
-        log.info("Fetched incidents response: {}", response.getBody());
+        log.info("ServiceNowResponse | fetchUnassignedGroupTickets :: Fetched incidents response: {}", response.getBody());
 
         return response.getBody();
     }
 
-    public String fetchGroupSysIdByName(
-            String groupName) {
+    /* Below method is used for fetching the sys_id of a group based on its name.
+       This is useful when the group ID is not known but the name is available.*/
 
-        String encodedGroupName =
-                UriUtils.encodeQueryParam(groupName, StandardCharsets.UTF_8);
+    public String fetchGroupSysIdByName(String groupName) {
+
+        String encodedGroupName = UriUtils.encodeQueryParam(groupName, StandardCharsets.UTF_8);
 
         String url = instanceUrl
                 + "/api/now/table/sys_user_group"
@@ -88,8 +88,7 @@ public class ServiceNowClient {
                 + "&sysparm_display_value=false"
                 + "&sysparm_exclude_reference_link=true";
 
-        HttpEntity<String> request =
-                new HttpEntity<>(headers());
+        HttpEntity<String> request = new HttpEntity<>(headers());
 
         ResponseEntity<GroupResponse> response =
                 restTemplate.exchange(
@@ -108,8 +107,9 @@ public class ServiceNowClient {
         return response.getBody().getResult().get(0).getSys_id();
     }
 
-    public List<String> fetchGroupEngineerSysIds(
-            String groupId) {
+    /* Below method(fetchGroupEngineerSysIds) is used to fetch the List of active engineers
+       for a given assignment group from ServiceNow */
+    public List<String> fetchGroupEngineerSysIds(String groupId) {
 
         String url = instanceUrl
                 + "/api/now/table/sys_user_grmember"
@@ -120,9 +120,7 @@ public class ServiceNowClient {
                 + "&sysparm_display_value=false"
                 + "&sysparm_exclude_reference_link=true";
 
-        HttpEntity<String> request =
-                new HttpEntity<>(headers());
-
+        HttpEntity<String> request = new HttpEntity<>(headers());
         ResponseEntity<GroupMemberResponse> response =
                 restTemplate.exchange(
                         url,
@@ -130,22 +128,24 @@ public class ServiceNowClient {
                         request,
                         GroupMemberResponse.class);
 
-        if(response.getBody() == null
-                || response.getBody().getResult() == null) {
+        if(response.getBody() == null || response.getBody().getResult() == null) {
             return List.of();
         }
 
+        /* Below code snippet is used to filter out the null or blank user sys_ids from the response
+        and add them to a unique set of engineer IDs.
+        Note: We are using set/ LinkedHashSet to ensure that each engineer ID is unique.
+        and we are not using List because List can have duplicate values.
+        */
         Set<String> uniqueEngineerIds = new LinkedHashSet<>();
-
         response.getBody().getResult().forEach(member -> {
-            if(member != null
-                    && member.getUser() != null
-                    && !member.getUser().isBlank()) {
+            if(member != null && member.getUser() != null && !member.getUser().isBlank()) {
                 uniqueEngineerIds.add(member.getUser());
             }
         });
 
         return new ArrayList<>(uniqueEngineerIds);
+
     }
 
     public int countNonClosedTicketsForAssignee(

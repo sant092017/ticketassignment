@@ -29,82 +29,54 @@ public class ServiceNowService {
     public void reassignTickets() {
 
         String effectiveGroupId = resolveAssignmentGroupId();
+        log.info("Using assignment group sys_id {}", effectiveGroupId);
 
-        if(effectiveGroupId == null
-                || effectiveGroupId.isBlank()) {
+        if(effectiveGroupId == null || effectiveGroupId.isBlank()) {
             log.warn("Assignment group could not be resolved. Check configuration.");
             return;
         }
 
-        log.info("Using assignment group sys_id {}", effectiveGroupId);
+       /* Below method(client.fetchUnassignedGroupTickets) is used to fetch the unassigned tickets
+         for the given assignment group from ServiceNow */
+        ServiceNowResponse response = client.fetchUnassignedGroupTickets(effectiveGroupId);
 
-        ServiceNowResponse response =
-                client.fetchUnassignedGroupTickets(effectiveGroupId);
-
-        if(response == null
-                || response.getResult() == null
-                || response.getResult().isEmpty()) {
+        if(response == null || response.getResult() == null || response.getResult().isEmpty()) {
             log.info("No unassigned tickets found for assignment group {}", effectiveGroupId);
             return;
         }
+        log.info("Found {} unassigned tickets for assignment group {}",response.getResult().size(),effectiveGroupId);
 
-        log.info(
-                "Found {} unassigned tickets for assignment group {}",
-                response.getResult().size(),
-                effectiveGroupId);
-
-        List<String> engineerSysIds =
-                client.fetchGroupEngineerSysIds(effectiveGroupId);
+        /* Below method(client.fetchGroupEngineerSysIds) is used to fetch the active engineers
+           for the given assignment group from ServiceNow */
+        List<String> engineerSysIds = client.fetchGroupEngineerSysIds(effectiveGroupId);
 
         if(engineerSysIds.isEmpty()) {
-            log.warn(
-                    "No engineers found in assignment group {}",
-                    effectiveGroupId);
+            log.warn("No engineers found in assignment group {}", effectiveGroupId);
             return;
         }
 
-        log.info(
-                "Found {} active engineers in assignment group {}",
-                engineerSysIds.size(),
-                effectiveGroupId);
+        log.info("Found {} active engineers in assignment group {}", engineerSysIds.size(), effectiveGroupId);
 
-        Map<String, Integer> openTicketCountByEngineer =
-                new LinkedHashMap<>();
-
-        engineerSysIds.forEach(engineerSysId ->
-                openTicketCountByEngineer.put(
-                        engineerSysId,
-                        client.countNonClosedTicketsForAssignee(
-                                effectiveGroupId,
-                                engineerSysId)));
+        //Below code snippet is used to fetch the current open-ticket load for each engineer
+        Map<String, Integer> openTicketCountByEngineer = new LinkedHashMap<>();
+        engineerSysIds.forEach(engineerSysId -> openTicketCountByEngineer.put(engineerSysId, client.countNonClosedTicketsForAssignee(effectiveGroupId,engineerSysId)));
 
         log.info("Current open-ticket load by engineer: {}", openTicketCountByEngineer);
 
-        int nextStartIndex =
-                Math.floorMod(roundRobinIndex, engineerSysIds.size());
-
+        //Below code snippet is used to assign the unassigned tickets to the engineers in a round-robin fashion, while also considering their current load
+        int nextStartIndex = Math.floorMod(roundRobinIndex, engineerSysIds.size());
         for(var ticket : response.getResult()) {
-
-            String selectedEngineer =
-                    pickLeastLoadedEngineer(
-                            engineerSysIds,
-                            openTicketCountByEngineer,
-                            nextStartIndex);
+            String selectedEngineer = pickLeastLoadedEngineer(engineerSysIds,openTicketCountByEngineer,nextStartIndex);
 
             if(selectedEngineer == null) {
                 continue;
             }
 
-            int selectedIndex =
-                    engineerSysIds.indexOf(selectedEngineer);
+            int selectedIndex = engineerSysIds.indexOf(selectedEngineer);
 
-            client.assignTicket(
-                    ticket.getSys_id(),
-                    selectedEngineer);
+            client.assignTicket(ticket.getSys_id(),selectedEngineer);
 
-            openTicketCountByEngineer.computeIfPresent(
-                    selectedEngineer,
-                    (key, count) -> count + 1);
+            openTicketCountByEngineer.computeIfPresent(selectedEngineer,(key, count) -> count + 1);
 
             // Move pointer so equal-load ties rotate fairly.
             nextStartIndex = (selectedIndex + 1) % engineerSysIds.size();
