@@ -47,3 +47,4 @@ class TicketAssignmentSchedulerTest {
         verify(serviceNowService, times(2)).reassignTickets();
     }
 }
+

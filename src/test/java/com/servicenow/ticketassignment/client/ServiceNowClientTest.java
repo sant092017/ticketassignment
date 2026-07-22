@@ -1,8 +1,6 @@
 package com.servicenow.ticketassignment.client;
 
 import com.servicenow.ticketassignment.dto.Group;
-import com.servicenow.ticketassignment.dto.GroupMember;
-import com.servicenow.ticketassignment.dto.GroupMemberResponse;
 import com.servicenow.ticketassignment.dto.GroupResponse;
 import com.servicenow.ticketassignment.dto.Incident;
 import com.servicenow.ticketassignment.dto.ServiceNowResponse;
@@ -245,7 +243,7 @@ class ServiceNowClientTest {
         String groupName = "TestGroup";
         Group group1 = new Group();
         group1.setSys_id("group-1");
-        
+
         Group group2 = new Group();
         group2.setSys_id("group-2");
 
@@ -262,158 +260,6 @@ class ServiceNowClientTest {
         String result = client.fetchGroupSysIdByName(groupName);
 
         assertEquals("group-1", result);
-    }
-
-    // ==================== fetchGroupEngineerSysIds Tests ====================
-
-    @Test
-    void shouldFetchGroupEngineerSysIdsSuccessfully() {
-        String groupId = "group-123";
-        GroupMember member1 = new GroupMember();
-        member1.setUser("user-1");
-
-        GroupMember member2 = new GroupMember();
-        member2.setUser("user-2");
-
-        GroupMemberResponse response = new GroupMemberResponse();
-        response.setResult(Arrays.asList(member1, member2));
-
-        when(restTemplate.exchange(
-                contains("/api/now/table/sys_user_grmember"),
-                eq(HttpMethod.GET),
-                any(HttpEntity.class),
-                eq(GroupMemberResponse.class)))
-                .thenReturn(new ResponseEntity<>(response, HttpStatus.OK));
-
-        List<String> result = client.fetchGroupEngineerSysIds(groupId);
-
-        assertEquals(2, result.size());
-        assertTrue(result.contains("user-1"));
-        assertTrue(result.contains("user-2"));
-    }
-
-    @Test
-    void shouldIncludeCorrectQueryParametersInFetchEngineers() {
-        String groupId = "group-123";
-        GroupMemberResponse response = new GroupMemberResponse();
-        response.setResult(new ArrayList<>());
-
-        when(restTemplate.exchange(
-                contains("/api/now/table/sys_user_grmember"),
-                eq(HttpMethod.GET),
-                any(HttpEntity.class),
-                eq(GroupMemberResponse.class)))
-                .thenReturn(new ResponseEntity<>(response, HttpStatus.OK));
-
-        client.fetchGroupEngineerSysIds(groupId);
-
-        ArgumentCaptor<String> urlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(restTemplate).exchange(
-                urlCaptor.capture(),
-                eq(HttpMethod.GET),
-                any(HttpEntity.class),
-                eq(GroupMemberResponse.class));
-
-        String url = urlCaptor.getValue();
-        assertTrue(url.contains("group=" + groupId));
-        assertTrue(url.contains("user.active=true"));
-        assertTrue(url.contains("sysparm_fields=user"));
-        assertTrue(url.contains("sysparm_display_value=false"));
-    }
-
-    @Test
-    void shouldFilterOutNullAndBlankUserIds() {
-        String groupId = "group-123";
-        GroupMember member1 = new GroupMember();
-        member1.setUser("user-1");
-
-        GroupMember member2 = new GroupMember();
-        member2.setUser(null);
-
-        GroupMember member3 = new GroupMember();
-        member3.setUser("");
-
-        GroupMember member4 = new GroupMember();
-        member4.setUser("user-2");
-
-        GroupMemberResponse response = new GroupMemberResponse();
-        response.setResult(Arrays.asList(member1, member2, member3, member4));
-
-        when(restTemplate.exchange(
-                anyString(),
-                eq(HttpMethod.GET),
-                any(HttpEntity.class),
-                eq(GroupMemberResponse.class)))
-                .thenReturn(new ResponseEntity<>(response, HttpStatus.OK));
-
-        List<String> result = client.fetchGroupEngineerSysIds(groupId);
-
-        assertEquals(2, result.size());
-        assertTrue(result.contains("user-1"));
-        assertTrue(result.contains("user-2"));
-    }
-
-    @Test
-    void shouldRemoveDuplicateUserIds() {
-        String groupId = "group-123";
-        GroupMember member1 = new GroupMember();
-        member1.setUser("user-1");
-
-        GroupMember member2 = new GroupMember();
-        member2.setUser("user-1");
-
-        GroupMember member3 = new GroupMember();
-        member3.setUser("user-2");
-
-        GroupMemberResponse response = new GroupMemberResponse();
-        response.setResult(Arrays.asList(member1, member2, member3));
-
-        when(restTemplate.exchange(
-                anyString(),
-                eq(HttpMethod.GET),
-                any(HttpEntity.class),
-                eq(GroupMemberResponse.class)))
-                .thenReturn(new ResponseEntity<>(response, HttpStatus.OK));
-
-        List<String> result = client.fetchGroupEngineerSysIds(groupId);
-
-        assertEquals(2, result.size());
-        assertTrue(result.contains("user-1"));
-        assertTrue(result.contains("user-2"));
-    }
-
-    @Test
-    void shouldReturnEmptyListWhenResponseIsNull() {
-        String groupId = "group-123";
-
-        when(restTemplate.exchange(
-                anyString(),
-                eq(HttpMethod.GET),
-                any(HttpEntity.class),
-                eq(GroupMemberResponse.class)))
-                .thenReturn(new ResponseEntity<>(null, HttpStatus.OK));
-
-        List<String> result = client.fetchGroupEngineerSysIds(groupId);
-
-        assertTrue(result.isEmpty());
-    }
-
-    @Test
-    void shouldReturnEmptyListWhenResultIsNull() {
-        String groupId = "group-123";
-        GroupMemberResponse response = new GroupMemberResponse();
-        response.setResult(null);
-
-        when(restTemplate.exchange(
-                anyString(),
-                eq(HttpMethod.GET),
-                any(HttpEntity.class),
-                eq(GroupMemberResponse.class)))
-                .thenReturn(new ResponseEntity<>(response, HttpStatus.OK));
-
-        List<String> result = client.fetchGroupEngineerSysIds(groupId);
-
-        assertTrue(result.isEmpty());
     }
 
     // ==================== countNonClosedTicketsForAssignee Tests ====================

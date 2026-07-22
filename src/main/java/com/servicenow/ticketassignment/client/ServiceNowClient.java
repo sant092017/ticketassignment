@@ -1,7 +1,7 @@
 package com.servicenow.ticketassignment.client;
 
+import com.servicenow.ticketassignment.dto.Engineer;
 import com.servicenow.ticketassignment.dto.GroupResponse;
-import com.servicenow.ticketassignment.dto.GroupMemberResponse;
 import com.servicenow.ticketassignment.dto.ServiceNowResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,10 +18,8 @@ import org.springframework.web.util.UriUtils;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -107,9 +105,8 @@ public class ServiceNowClient {
         return response.getBody().getResult().get(0).getSys_id();
     }
 
-    /* Below method(fetchGroupEngineerSysIds) is used to fetch the List of active engineers
-       for a given assignment group from ServiceNow */
-    public List<String> fetchGroupEngineerSysIds(String groupId) {
+    //Fetch fetchGroupEngineers names
+    public List<Engineer> fetchGroupEngineers(String groupId) {
 
         String url = instanceUrl
                 + "/api/now/table/sys_user_grmember"
@@ -117,36 +114,54 @@ public class ServiceNowClient {
                 + groupId
                 + "^user.active=true"
                 + "&sysparm_fields=user"
-                + "&sysparm_display_value=false"
+                + "&sysparm_display_value=all"
                 + "&sysparm_exclude_reference_link=true";
 
-        HttpEntity<String> request = new HttpEntity<>(headers());
-        ResponseEntity<GroupMemberResponse> response =
+        HttpEntity<String> request =
+                new HttpEntity<>(headers());
+
+        ResponseEntity<Map> response =
                 restTemplate.exchange(
                         url,
                         HttpMethod.GET,
                         request,
-                        GroupMemberResponse.class);
+                        Map.class);
 
-        if(response.getBody() == null || response.getBody().getResult() == null) {
-            return List.of();
+        List<Engineer> engineers = new ArrayList<>();
+
+        if(response.getBody() == null) {
+            return engineers;
         }
 
-        /* Below code snippet is used to filter out the null or blank user sys_ids from the response
-        and add them to a unique set of engineer IDs.
-        Note: We are using set/ LinkedHashSet to ensure that each engineer ID is unique.
-        and we are not using List because List can have duplicate values.
-        */
-        Set<String> uniqueEngineerIds = new LinkedHashSet<>();
-        response.getBody().getResult().forEach(member -> {
-            if(member != null && member.getUser() != null && !member.getUser().isBlank()) {
-                uniqueEngineerIds.add(member.getUser());
+        List<Map<String, Object>> result =
+                (List<Map<String, Object>>) response.getBody().get("result");
+
+        if(result == null) {
+            return engineers;
+        }
+
+        for(Map<String, Object> row : result) {
+
+            Map<String, String> user =
+                    (Map<String, String>) row.get("user");
+
+            if(user != null) {
+
+                String sysId = user.get("value");
+                String name = user.get("display_value");
+
+                if(sysId != null && !sysId.isBlank()) {
+                    engineers.add(new Engineer(sysId, name));
+                }
             }
-        });
+        }
 
-        return new ArrayList<>(uniqueEngineerIds);
-
+        return engineers;
     }
+
+
+
+
 
     public int countNonClosedTicketsForAssignee(
             String groupId,

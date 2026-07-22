@@ -1,6 +1,7 @@
 package com.servicenow.ticketassignment.service;
 
 import com.servicenow.ticketassignment.client.ServiceNowClient;
+import com.servicenow.ticketassignment.dto.Engineer;
 import com.servicenow.ticketassignment.dto.Incident;
 import com.servicenow.ticketassignment.dto.ServiceNowResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,14 +34,17 @@ class ServiceNowServiceTest {
 
     private String testGroupId;
     private String testGroupName;
-    private List<String> testEngineerIds;
+    private List<Engineer> testEngineers;
 
     @BeforeEach
     void setUp() {
         testGroupId = "group-sys-id-123";
         testGroupName = "Support Team";
-        testEngineerIds = Arrays.asList("engineer-1", "engineer-2", "engineer-3");
-        
+        testEngineers = Arrays.asList(
+                new Engineer("engineer-1", "Engineer One"),
+                new Engineer("engineer-2", "Engineer Two"),
+                new Engineer("engineer-3", "Engineer Three"));
+
         ReflectionTestUtils.setField(service, "groupId", testGroupId);
         ReflectionTestUtils.setField(service, "groupName", testGroupName);
         ReflectionTestUtils.setField(service, "roundRobinIndex", 0);
@@ -51,7 +55,7 @@ class ServiceNowServiceTest {
     @Test
     void shouldReturnGroupIdWhenGroupIdIsConfigured() {
         service.reassignTickets();
-        
+
         verify(client).fetchUnassignedGroupTickets(testGroupId);
     }
 
@@ -75,7 +79,7 @@ class ServiceNowServiceTest {
         service.reassignTickets();
 
         verify(client, never()).fetchUnassignedGroupTickets(anyString());
-        verify(client, never()).fetchGroupEngineerSysIds(anyString());
+        verify(client, never()).fetchGroupEngineers(anyString());
     }
 
     @Test
@@ -109,53 +113,53 @@ class ServiceNowServiceTest {
         service.reassignTickets();
 
         verify(client).fetchUnassignedGroupTickets(testGroupId);
-        verify(client, never()).fetchGroupEngineerSysIds(anyString());
+        verify(client, never()).fetchGroupEngineers(anyString());
     }
 
     @Test
     void shouldExitWhenFetchUnassignedTicketsReturnsEmptyResult() {
         ServiceNowResponse response = new ServiceNowResponse();
         response.setResult(new ArrayList<>());
-        
+
         when(client.fetchUnassignedGroupTickets(testGroupId)).thenReturn(response);
 
         service.reassignTickets();
 
         verify(client).fetchUnassignedGroupTickets(testGroupId);
-        verify(client, never()).fetchGroupEngineerSysIds(anyString());
+        verify(client, never()).fetchGroupEngineers(anyString());
     }
 
     @Test
     void shouldExitWhenFetchUnassignedTicketsReturnsNullResult() {
         ServiceNowResponse response = new ServiceNowResponse();
         response.setResult(null);
-        
+
         when(client.fetchUnassignedGroupTickets(testGroupId)).thenReturn(response);
 
         service.reassignTickets();
 
         verify(client).fetchUnassignedGroupTickets(testGroupId);
-        verify(client, never()).fetchGroupEngineerSysIds(anyString());
+        verify(client, never()).fetchGroupEngineers(anyString());
     }
 
-    // ==================== fetchGroupEngineerSysIds Tests ====================
+    // ==================== fetchGroupEngineers Tests ====================
 
     @Test
     void shouldExitWhenNoEngineersFoundInGroup() {
         Incident ticket = new Incident();
         ticket.setSys_id("inc-001");
         ticket.setNumber("INC0001");
-        
+
         ServiceNowResponse ticketResponse = new ServiceNowResponse();
         ticketResponse.setResult(Arrays.asList(ticket));
-        
+
         when(client.fetchUnassignedGroupTickets(testGroupId)).thenReturn(ticketResponse);
-        when(client.fetchGroupEngineerSysIds(testGroupId)).thenReturn(new ArrayList<>());
+        when(client.fetchGroupEngineers(testGroupId)).thenReturn(new ArrayList<>());
 
         service.reassignTickets();
 
         verify(client).fetchUnassignedGroupTickets(testGroupId);
-        verify(client).fetchGroupEngineerSysIds(testGroupId);
+        verify(client).fetchGroupEngineers(testGroupId);
         verify(client, never()).countNonClosedTicketsForAssignee(anyString(), anyString());
         verify(client, never()).assignTicket(anyString(), anyString());
     }
@@ -167,12 +171,12 @@ class ServiceNowServiceTest {
         Incident ticket = new Incident();
         ticket.setSys_id("inc-001");
         ticket.setNumber("INC0001");
-        
+
         ServiceNowResponse ticketResponse = new ServiceNowResponse();
         ticketResponse.setResult(Arrays.asList(ticket));
-        
+
         when(client.fetchUnassignedGroupTickets(testGroupId)).thenReturn(ticketResponse);
-        when(client.fetchGroupEngineerSysIds(testGroupId)).thenReturn(testEngineerIds);
+        when(client.fetchGroupEngineers(testGroupId)).thenReturn(testEngineers);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-1")).thenReturn(2);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-2")).thenReturn(1);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-3")).thenReturn(3);
@@ -187,20 +191,20 @@ class ServiceNowServiceTest {
         Incident ticket1 = new Incident();
         ticket1.setSys_id("inc-001");
         ticket1.setNumber("INC0001");
-        
+
         Incident ticket2 = new Incident();
         ticket2.setSys_id("inc-002");
         ticket2.setNumber("INC0002");
-        
+
         Incident ticket3 = new Incident();
         ticket3.setSys_id("inc-003");
         ticket3.setNumber("INC0003");
-        
+
         ServiceNowResponse ticketResponse = new ServiceNowResponse();
         ticketResponse.setResult(Arrays.asList(ticket1, ticket2, ticket3));
-        
+
         when(client.fetchUnassignedGroupTickets(testGroupId)).thenReturn(ticketResponse);
-        when(client.fetchGroupEngineerSysIds(testGroupId)).thenReturn(testEngineerIds);
+        when(client.fetchGroupEngineers(testGroupId)).thenReturn(testEngineers);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-1")).thenReturn(2);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-2")).thenReturn(1);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-3")).thenReturn(1);
@@ -221,12 +225,12 @@ class ServiceNowServiceTest {
             ticket.setNumber("INC000" + i);
             tickets.add(ticket);
         }
-        
+
         ServiceNowResponse ticketResponse = new ServiceNowResponse();
         ticketResponse.setResult(tickets);
-        
+
         when(client.fetchUnassignedGroupTickets(testGroupId)).thenReturn(ticketResponse);
-        when(client.fetchGroupEngineerSysIds(testGroupId)).thenReturn(testEngineerIds);
+        when(client.fetchGroupEngineers(testGroupId)).thenReturn(testEngineers);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-1")).thenReturn(2);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-2")).thenReturn(2);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-3")).thenReturn(2);
@@ -245,12 +249,12 @@ class ServiceNowServiceTest {
         Incident ticket = new Incident();
         ticket.setSys_id("inc-001");
         ticket.setNumber("INC0001");
-        
+
         ServiceNowResponse ticketResponse = new ServiceNowResponse();
         ticketResponse.setResult(Arrays.asList(ticket));
-        
+
         when(client.fetchUnassignedGroupTickets(testGroupId)).thenReturn(ticketResponse);
-        when(client.fetchGroupEngineerSysIds(testGroupId)).thenReturn(testEngineerIds);
+        when(client.fetchGroupEngineers(testGroupId)).thenReturn(testEngineers);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-1")).thenReturn(0);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-2")).thenReturn(0);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-3")).thenReturn(0);
@@ -268,16 +272,16 @@ class ServiceNowServiceTest {
         Incident ticket1 = new Incident();
         ticket1.setSys_id("inc-001");
         ticket1.setNumber("INC0001");
-        
+
         Incident ticket2 = new Incident();
         ticket2.setSys_id("inc-002");
         ticket2.setNumber("INC0002");
-        
+
         ServiceNowResponse ticketResponse = new ServiceNowResponse();
         ticketResponse.setResult(Arrays.asList(ticket1, ticket2));
-        
+
         when(client.fetchUnassignedGroupTickets(testGroupId)).thenReturn(ticketResponse);
-        when(client.fetchGroupEngineerSysIds(testGroupId)).thenReturn(testEngineerIds);
+        when(client.fetchGroupEngineers(testGroupId)).thenReturn(testEngineers);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-1")).thenReturn(1);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-2")).thenReturn(1);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-3")).thenReturn(1);
@@ -339,14 +343,14 @@ class ServiceNowServiceTest {
                 engineers,
                 ticketCounts,
                 0);
-        
+
         String selected2 = (String) ReflectionTestUtils.invokeMethod(
                 service,
                 "pickLeastLoadedEngineer",
                 engineers,
                 ticketCounts,
                 1);
-        
+
         String selected3 = (String) ReflectionTestUtils.invokeMethod(
                 service,
                 "pickLeastLoadedEngineer",
@@ -397,16 +401,16 @@ class ServiceNowServiceTest {
         Incident ticket1 = new Incident();
         ticket1.setSys_id("inc-001");
         ticket1.setNumber("INC0001");
-        
+
         Incident ticket2 = new Incident();
         ticket2.setSys_id("inc-002");
         ticket2.setNumber("INC0002");
-        
+
         ServiceNowResponse ticketResponse = new ServiceNowResponse();
         ticketResponse.setResult(Arrays.asList(ticket1, ticket2));
-        
+
         when(client.fetchUnassignedGroupTickets(testGroupId)).thenReturn(ticketResponse);
-        when(client.fetchGroupEngineerSysIds(testGroupId)).thenReturn(testEngineerIds);
+        when(client.fetchGroupEngineers(testGroupId)).thenReturn(testEngineers);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-1")).thenReturn(3);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-2")).thenReturn(2);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-3")).thenReturn(2);
@@ -414,7 +418,7 @@ class ServiceNowServiceTest {
         service.reassignTickets();
 
         verify(client, times(1)).fetchUnassignedGroupTickets(testGroupId);
-        verify(client, times(1)).fetchGroupEngineerSysIds(testGroupId);
+        verify(client, times(1)).fetchGroupEngineers(testGroupId);
         verify(client, times(1)).countNonClosedTicketsForAssignee(testGroupId, "engineer-1");
         verify(client, times(1)).countNonClosedTicketsForAssignee(testGroupId, "engineer-2");
         verify(client, times(1)).countNonClosedTicketsForAssignee(testGroupId, "engineer-3");
@@ -426,12 +430,12 @@ class ServiceNowServiceTest {
         Incident ticket = new Incident();
         ticket.setSys_id("inc-001");
         ticket.setNumber("INC0001");
-        
+
         ServiceNowResponse ticketResponse = new ServiceNowResponse();
         ticketResponse.setResult(Arrays.asList(ticket));
-        
+
         when(client.fetchUnassignedGroupTickets(testGroupId)).thenReturn(ticketResponse);
-        when(client.fetchGroupEngineerSysIds(testGroupId)).thenReturn(testEngineerIds);
+        when(client.fetchGroupEngineers(testGroupId)).thenReturn(testEngineers);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-1")).thenReturn(0);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-2")).thenReturn(0);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-3")).thenReturn(0);
@@ -449,12 +453,12 @@ class ServiceNowServiceTest {
         Incident ticket = new Incident();
         ticket.setSys_id("inc-001");
         ticket.setNumber("INC0001");
-        
+
         ServiceNowResponse ticketResponse = new ServiceNowResponse();
         ticketResponse.setResult(Arrays.asList(ticket));
-        
+
         when(client.fetchUnassignedGroupTickets(testGroupId)).thenReturn(ticketResponse);
-        when(client.fetchGroupEngineerSysIds(testGroupId)).thenReturn(testEngineerIds);
+        when(client.fetchGroupEngineers(testGroupId)).thenReturn(testEngineers);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-1")).thenReturn(0);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-2")).thenReturn(0);
         when(client.countNonClosedTicketsForAssignee(testGroupId, "engineer-3")).thenReturn(0);
@@ -464,7 +468,7 @@ class ServiceNowServiceTest {
         service.reassignTickets();
 
         verify(client).assignTicket("inc-001", "engineer-3");
-        
+
         int updatedIndex = (int) ReflectionTestUtils.getField(service, "roundRobinIndex");
         assert updatedIndex == 0;
     }

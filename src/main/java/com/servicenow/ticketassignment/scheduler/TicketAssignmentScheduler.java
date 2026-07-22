@@ -13,7 +13,7 @@ public class TicketAssignmentScheduler{
 
     private final ServiceNowService serviceNowService;
 
-    @Scheduled(cron = "0 */3 * * * *")
+    @Scheduled(cron = "0 */1 * * * *")
     public void execute() {
         log.info("Starting ServiceNow auto assignment job");
         serviceNowService.reassignTickets();
