@@ -7,5 +7,6 @@ servicenow:
   username: admin
   password: fGgV2$FqI6f*
 
-  assignment-group-id: 6159bece93ca4310ee86f0aefaba10e5
-
+  assignment-group-name: SIS2-L3-Support_Test
+  #assignment-group-id: 3ccbdff793cecf10ee86f0aefaba1048
+  #assignment-group-id: 6159bece93ca4310ee86f0aefaba10e5 #TECH_XPLPLORE_GROUP

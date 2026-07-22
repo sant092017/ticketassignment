@@ -1,7 +1,7 @@
 package com.servicenow.ticketassignment.client;
 
+import com.servicenow.ticketassignment.dto.Engineer;
 import com.servicenow.ticketassignment.dto.GroupResponse;
-import com.servicenow.ticketassignment.dto.GroupMemberResponse;
 import com.servicenow.ticketassignment.dto.ServiceNowResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,10 +18,8 @@ import org.springframework.web.util.UriUtils;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -40,17 +38,15 @@ public class ServiceNowClient {
     private String password;
 
     private HttpHeaders headers() {
-
         HttpHeaders headers = new HttpHeaders();
-
         headers.setBasicAuth(username, password);
         headers.setContentType(MediaType.APPLICATION_JSON);
 
         return headers;
     }
 
-    public ServiceNowResponse fetchUnassignedGroupTickets(
-            String groupId) {
+    /* Below method is used for fetching the unassigned tickets for a given assignment group. */
+    public ServiceNowResponse fetchUnassignedGroupTickets(String groupId) {
         String url = instanceUrl
                 + "/api/now/table/incident"
                 + "?sysparm_query=assignment_group="
@@ -59,8 +55,9 @@ public class ServiceNowClient {
                 + "&sysparm_display_value=false"
                 + "&sysparm_exclude_reference_link=true";
 
-        HttpEntity<String> request =
-                new HttpEntity<>(headers());
+        log.info("ServiceNowResponse | fetchUnassignedGroupTickets :: The url generated is {}", url);
+
+        HttpEntity<String> request = new HttpEntity<>(headers());
 
         ResponseEntity<ServiceNowResponse> response =
                 restTemplate.exchange(
@@ -68,16 +65,17 @@ public class ServiceNowClient {
                         HttpMethod.GET,
                         request,
                         ServiceNowResponse.class);
-        log.info("Fetched incidents response: {}", response.getBody());
+        log.info("ServiceNowResponse | fetchUnassignedGroupTickets :: Fetched incidents response: {}", response.getBody());
 
         return response.getBody();
     }
 
-    public String fetchGroupSysIdByName(
-            String groupName) {
+    /* Below method is used for fetching the sys_id of a group based on its name.
+       This is useful when the group ID is not known but the name is available.*/
 
-        String encodedGroupName =
-                UriUtils.encodeQueryParam(groupName, StandardCharsets.UTF_8);
+    public String fetchGroupSysIdByName(String groupName) {
+
+        String encodedGroupName = UriUtils.encodeQueryParam(groupName, StandardCharsets.UTF_8);
 
         String url = instanceUrl
                 + "/api/now/table/sys_user_group"
@@ -88,8 +86,7 @@ public class ServiceNowClient {
                 + "&sysparm_display_value=false"
                 + "&sysparm_exclude_reference_link=true";
 
-        HttpEntity<String> request =
-                new HttpEntity<>(headers());
+        HttpEntity<String> request = new HttpEntity<>(headers());
 
         ResponseEntity<GroupResponse> response =
                 restTemplate.exchange(
@@ -108,8 +105,8 @@ public class ServiceNowClient {
         return response.getBody().getResult().get(0).getSys_id();
     }
 
-    public List<String> fetchGroupEngineerSysIds(
-            String groupId) {
+    //Fetch fetchGroupEngineers names
+    public List<Engineer> fetchGroupEngineers(String groupId) {
 
         String url = instanceUrl
                 + "/api/now/table/sys_user_grmember"
@@ -117,36 +114,54 @@ public class ServiceNowClient {
                 + groupId
                 + "^user.active=true"
                 + "&sysparm_fields=user"
-                + "&sysparm_display_value=false"
+                + "&sysparm_display_value=all"
                 + "&sysparm_exclude_reference_link=true";
 
         HttpEntity<String> request =
                 new HttpEntity<>(headers());
 
-        ResponseEntity<GroupMemberResponse> response =
+        ResponseEntity<Map> response =
                 restTemplate.exchange(
                         url,
                         HttpMethod.GET,
                         request,
-                        GroupMemberResponse.class);
+                        Map.class);
 
-        if(response.getBody() == null
-                || response.getBody().getResult() == null) {
-            return List.of();
+        List<Engineer> engineers = new ArrayList<>();
+
+        if(response.getBody() == null) {
+            return engineers;
         }
 
-        Set<String> uniqueEngineerIds = new LinkedHashSet<>();
+        List<Map<String, Object>> result =
+                (List<Map<String, Object>>) response.getBody().get("result");
 
-        response.getBody().getResult().forEach(member -> {
-            if(member != null
-                    && member.getUser() != null
-                    && !member.getUser().isBlank()) {
-                uniqueEngineerIds.add(member.getUser());
+        if(result == null) {
+            return engineers;
+        }
+
+        for(Map<String, Object> row : result) {
+
+            Map<String, String> user =
+                    (Map<String, String>) row.get("user");
+
+            if(user != null) {
+
+                String sysId = user.get("value");
+                String name = user.get("display_value");
+
+                if(sysId != null && !sysId.isBlank()) {
+                    engineers.add(new Engineer(sysId, name));
+                }
             }
-        });
+        }
 
-        return new ArrayList<>(uniqueEngineerIds);
+        return engineers;
     }
+
+
+
+
 
     public int countNonClosedTicketsForAssignee(
             String groupId,

@@ -1,0 +1,87 @@
+READ ME
+# ticketassignment
+Headless Spring Boot scheduler that auto-assigns unassigned ServiceNow incidents inside one assignment group.
+## 1) Functionality
+- Runs every minute using Spring `@Scheduled`.
+- Reads assignment group from config (`assignment-group-id`, or fallback `assignment-group-name`).
+- Fetches incidents where `assignment_group=` and `assigned_to` is empty.
+- Fetches active engineers from the same group and captures their names alongside sys_ids.
+- Calculates each engineer's current active/non-closed load.
+- Assigns each unassigned ticket to the least-loaded engineer.
+- Uses round-robin only when multiple engineers have the same minimum load.
+## 2) Technical details
+### Architecture
+TicketAssignmentScheduler (@Scheduled every 1 min)
+|
+v
+ServiceNowService.reassignTickets()
+|- resolveAssignmentGroupId()
+|    |- use servicenow.assignment-group-id
+|    \- else resolve via group name (sys_user_group)
+|
+|- fetchUnassignedGroupTickets(groupId)
+|- fetchGroupEngineers(groupId)
+|- countNonClosedTicketsForAssignee(groupId, engineer)
+\- assignTicket(incidentSysId, selectedEngineer)
+(least-load + round-robin tie-break)
+### Data flow diagram
+[application.yaml]
+|
+v
+[ServiceNowService]
+|
++--> GET /api/now/table/incident
+|      query: assignment_group=^assigned_toISEMPTY
+|      result: unassigned incidents
+|
++--> GET /api/now/table/sys_user_grmember
+|      query: group=^user.active=true
+|      fields: user
+|      display_value=all
+|      result: engineer sys_ids + display names
+|
++--> GET /api/now/table/incident (per engineer)
+|      query: assignment_group=^assigned_to=^active=true
+|      result: current open load
+|
+\--> PUT /api/now/table/incident/{sys_id}
+body: {"assigned_to":""}
+## Configuration
+Update `src/main/resources/application.yaml`:
+- `servicenow.url` - ServiceNow instance base URL
+- `servicenow.username` / `servicenow.password` - Basic Auth credentials
+- `servicenow.assignment-group-id` - primary assignment group sys_id
+- `servicenow.assignment-group-name` - optional fallback to resolve group sys_id by name
+## Build and run
+### Bash
+```bash
+./mvnw test
+./mvnw spring-boot:run
+```
+### Windows PowerShell
+```powershell
+.\mvnw.cmd test
+.\mvnw.cmd spring-boot:run
+```
+## File-by-file usage
+- `src/main/java/com/servicenow/ticketassignment/TicketassignmentApplication.java`
+  Bootstraps Spring app and enables scheduling with `@EnableScheduling`.
+- `src/main/java/com/servicenow/ticketassignment/scheduler/TicketAssignmentScheduler.java`
+  Cron entry point (`0 */1 * * * *`) that triggers the assignment cycle every minute.
+- `src/main/java/com/servicenow/ticketassignment/service/ServiceNowService.java`
+  Core orchestration: group resolution, ticket fetch, load map build, least-load selection, round-robin tie-break.
+- `src/main/java/com/servicenow/ticketassignment/client/ServiceNowClient.java`
+  All ServiceNow REST calls (incident read/update, group lookup, group membership lookup, and auth headers).
+- `src/main/java/com/servicenow/ticketassignment/config/RestTemplateConfig.java`
+  Creates `RestTemplate` using Apache HttpClient5 for PUT support.
+- `src/main/java/com/servicenow/ticketassignment/dto/Engineer.java`
+  Lightweight engineer DTO carrying `sysId` and `name` for logging and round-robin balancing.
+- `src/main/java/com/servicenow/ticketassignment/dto/Incident.java`
+  Incident mapping (`sys_id`, `number`, `assigned_to`, `assignment_group`).
+- `src/main/java/com/servicenow/ticketassignment/dto/ServiceNowResponse.java`
+  Generic wrapper for ServiceNow `result` arrays of incidents.
+- `src/main/java/com/servicenow/ticketassignment/dto/Group.java` and `src/main/java/com/servicenow/ticketassignment/dto/GroupResponse.java`
+  DTOs for resolving group sys_id from group name.
+- `src/main/resources/application.yaml`
+  Runtime configuration for ServiceNow URL, credentials, and assignment-group values.
+ 
